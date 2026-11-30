@@ -8,6 +8,7 @@ import {
 import { database } from "./firebase";
 
 export type CallStatus = "ringing" | "accepted" | "rejected" | "ended";
+export type CallType = "voice" | "video";
 
 export type CallSession = {
   id: string;
@@ -16,6 +17,7 @@ export type CallSession = {
   callerName: string;
   calleeId: string;
   calleeName: string;
+  callType?: CallType;
   status: CallStatus;
   createdAt: number;
 };
@@ -26,7 +28,8 @@ export async function startCall(
   callerId: string,
   callerName: string,
   calleeId: string,
-  calleeName: string
+  calleeName: string,
+  callType: CallType = "voice"
 ): Promise<CallSession> {
   const callsRef = ref(database, "calls");
   const newCallRef = push(callsRef);
@@ -39,6 +42,7 @@ export async function startCall(
     callerName,
     calleeId,
     calleeName,
+    callType,
     status: "ringing",
     createdAt: Date.now(),
   };

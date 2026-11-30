@@ -83,11 +83,15 @@ import {
   subscribeToCall,
   subscribeToIncomingCalls,
   type CallSession,
+  type CallType,
 } from "../services/callService";
 import {
-  joinVoiceChannel,
-  leaveVoiceChannel,
+  joinCallChannel,
+  leaveCallChannel,
+  playLocalVideo,
+  playRemoteVideo,
   setVoiceMicMuted,
+  setVideoCameraOff,
 } from "../services/agoraService";
 
 import ThemeToggle from "./themeToggle";
@@ -189,9 +193,12 @@ function Dashboard() {
   const recordingTimerRef = useRef<number | null>(null);
   const cancelRecordingFlagRef = useRef(false);
 
-  // Voice call state (Agora + Firebase signaling)
+  // Voice & video call state (Agora + Firebase signaling)
   const [activeCall, setActiveCall] = useState<CallSession | null>(null);
   const [isCallMuted, setIsCallMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [hasLocalVideo, setHasLocalVideo] = useState(false);
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [callError, setCallError] = useState("");
   const joinedChannelRef = useRef<string | null>(null);
 
@@ -529,11 +536,19 @@ function Dashboard() {
   useEffect(() => {
     return () => {
       cancelVoiceRecording();
-      void leaveVoiceChannel();
+      void leaveCallChannel();
     };
   }, []);
 
-  // Listen for incoming voice calls
+  const resetCallMediaState = () => {
+    joinedChannelRef.current = null;
+    setIsCallMuted(false);
+    setIsCameraOff(false);
+    setHasLocalVideo(false);
+    setHasRemoteVideo(false);
+  };
+
+  // Listen for incoming voice/video calls
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -555,8 +570,8 @@ function Dashboard() {
 
     const unsubscribe = subscribeToCall(activeCall.id, (updated) => {
       if (!updated) {
-        void leaveVoiceChannel();
-        joinedChannelRef.current = null;
+        void leaveCallChannel();
+        resetCallMediaState();
         setActiveCall(null);
         return;
       }
@@ -569,18 +584,22 @@ function Dashboard() {
       ) {
         joinedChannelRef.current = updated.channelName;
         const role = updated.callerId === user?.uid ? "caller" : "callee";
-        joinVoiceChannel(updated.channelName, role).catch((err) => {
+        const isVideo = updated.callType === "video";
+        joinCallChannel(updated.channelName, role, {
+          video: isVideo,
+          onLocalVideoChange: setHasLocalVideo,
+          onRemoteVideoChange: setHasRemoteVideo,
+        }).catch((err) => {
           console.error("Agora join failed:", err);
           setCallError(
-            err instanceof Error ? err.message : "Failed to connect audio."
+            err instanceof Error ? err.message : "Failed to connect call."
           );
         });
       }
 
       if (updated.status === "rejected" || updated.status === "ended") {
-        void leaveVoiceChannel();
-        joinedChannelRef.current = null;
-        setIsCallMuted(false);
+        void leaveCallChannel();
+        resetCallMediaState();
         closeTimer = window.setTimeout(() => {
           setActiveCall(null);
           setCallError("");
@@ -594,11 +613,11 @@ function Dashboard() {
     };
   }, [activeCall?.id]);
 
-  // Voice call handlers
-  const handleStartVoiceCall = async () => {
+  // Call handlers
+  const handleStartCall = async (callType: CallType) => {
     if (!user || !selectedChat || activeCall) return;
     setCallError("");
-    setIsCallMuted(false);
+    resetCallMediaState();
 
     try {
       const callerName = user.displayName || user.email || user.phoneNumber || "User";
@@ -606,12 +625,13 @@ function Dashboard() {
         user.uid,
         callerName,
         selectedChat.uid,
-        selectedChat.username
+        selectedChat.username,
+        callType
       );
       setActiveCall(session);
     } catch (error) {
       console.error("Error starting call:", error);
-      setDashboardError("Failed to start voice call.");
+      setDashboardError(`Failed to start ${callType} call.`);
     }
   };
 
@@ -642,9 +662,8 @@ function Dashboard() {
     } catch (error) {
       console.error("Error ending call:", error);
     } finally {
-      await leaveVoiceChannel();
-      joinedChannelRef.current = null;
-      setIsCallMuted(false);
+      await leaveCallChannel();
+      resetCallMediaState();
     }
   };
 
@@ -652,6 +671,12 @@ function Dashboard() {
     const nextMuted = !isCallMuted;
     setIsCallMuted(nextMuted);
     await setVoiceMicMuted(nextMuted);
+  };
+
+  const handleToggleCamera = async () => {
+    const nextCameraOff = !isCameraOff;
+    setIsCameraOff(nextCameraOff);
+    await setVideoCameraOff(nextCameraOff);
   };
 
   // Clear selected media
@@ -1635,7 +1660,7 @@ function Dashboard() {
               <div className="flex shrink-0 items-center gap-[6px] text-[#54656f] dark:text-[#aebac1] max-[900px]:gap-0 max-[640px]:gap-0">
                 <button
                   type="button"
-                  onClick={handleStartVoiceCall}
+                  onClick={() => void handleStartCall("voice")}
                   disabled={Boolean(activeCall)}
                   className="grid h-10 w-10 cursor-pointer place-items-center rounded-full text-[#54656f] dark:text-[#aebac1] transition-colors duration-150 hover:bg-[#f0f2f5] dark:hover:bg-[#374650] hover:text-[#202c33] dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50 max-[640px]:h-8 max-[640px]:w-8"
                   aria-label="Voice call"
@@ -1645,7 +1670,10 @@ function Dashboard() {
                 </button>
 
                 <button
-                  className="grid h-10 w-10 cursor-pointer place-items-center rounded-full text-[#54656f] dark:text-[#aebac1] transition-colors duration-150 hover:bg-[#f0f2f5] dark:hover:bg-[#374650] hover:text-[#202c33] dark:hover:text-white max-[640px]:h-8 max-[640px]:w-8"
+                  type="button"
+                  onClick={() => void handleStartCall("video")}
+                  disabled={Boolean(activeCall)}
+                  className="grid h-10 w-10 cursor-pointer place-items-center rounded-full text-[#54656f] dark:text-[#aebac1] transition-colors duration-150 hover:bg-[#f0f2f5] dark:hover:bg-[#374650] hover:text-[#202c33] dark:hover:text-white disabled:cursor-not-allowed disabled:opacity-50 max-[640px]:h-8 max-[640px]:w-8"
                   aria-label="Video call"
                   title="Video call"
                 >
@@ -1906,16 +1934,22 @@ function Dashboard() {
         );
       })()}
 
-      {/* Voice Call Modal */}
+      {/* Voice & Video Call Modal */}
       <VoiceCallModal
         call={activeCall}
         currentUserId={user?.uid ?? ""}
         isMuted={isCallMuted}
+        isCameraOff={isCameraOff}
+        hasLocalVideo={hasLocalVideo}
+        hasRemoteVideo={hasRemoteVideo}
         errorMessage={callError}
         onAccept={handleAcceptCall}
         onReject={handleRejectCall}
         onEnd={handleEndCall}
         onToggleMute={handleToggleCallMute}
+        onToggleCamera={handleToggleCamera}
+        onAttachLocalVideo={playLocalVideo}
+        onAttachRemoteVideo={playRemoteVideo}
       />
     </div>
   );

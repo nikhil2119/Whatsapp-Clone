@@ -196,6 +196,42 @@
           ".validate": "newData.val() === true"
         }
       }
+    },
+
+    "calls": {
+      ".read": "auth != null",
+      "$callId": {
+        ".write": "auth != null && !data.exists() && newData.child('callerId').val() === auth.uid",
+        ".validate": "newData.hasChildren(['channelName', 'callerId', 'callerName', 'calleeId', 'calleeName', 'status', 'createdAt'])",
+        "channelName": {
+          ".validate": "newData.isString() && newData.val().length > 0"
+        },
+        "callerId": {
+          ".validate": "newData.isString()"
+        },
+        "callerName": {
+          ".validate": "newData.isString()"
+        },
+        "calleeId": {
+          ".validate": "newData.isString()"
+        },
+        "calleeName": {
+          ".validate": "newData.isString()"
+        },
+        "callType": {
+          ".validate": "newData.isString() && (newData.val() === 'voice' || newData.val() === 'video')"
+        },
+        "status": {
+          ".write": "auth != null && (data.parent().child('callerId').val() === auth.uid || data.parent().child('calleeId').val() === auth.uid)",
+          ".validate": "newData.isString() && (newData.val() === 'ringing' || newData.val() === 'accepted' || newData.val() === 'rejected' || newData.val() === 'ended')"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }
