@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useCallManager } from "../hooks/useCallManager";
+import { useNotifications } from "../hooks/useNotifications";
 
 import {
   subscribeToUsers,
@@ -50,6 +51,7 @@ import { ChatSidebar } from "./dashboard/ChatSidebar";
 import { ChatHeader } from "./dashboard/ChatHeader";
 import { MessageList } from "./dashboard/MessageList";
 import { MessageComposer } from "./dashboard/MessageComposer";
+import { NotificationToast } from "./dashboard/NotificationToast";
 import {
   ImageLightboxModal,
   MessageInfoModal,
@@ -234,50 +236,71 @@ function Dashboard() {
     }
   };
 
-  const resetConversationTransientState = () => {
+  const resetConversationTransientState = useCallback(() => {
     setSelectedUserPresence(null);
     setDashboardError("");
     setGroupMenuOpen(false);
     clearSelectedFile();
     cancelVoiceRecording();
-  };
+  }, [clearSelectedFile, cancelVoiceRecording]);
 
-  const handleSelectChat = async (profile: UserProfile) => {
-    if (!user) return;
-    setSelectedChat(profile);
-    setSelectedGroup(null);
-    setIsNewChatOpen(false);
-    setSearchText("");
-    setActiveChatId(null);
-    setMessages([]);
-    setOtherUserLastReadAt(0);
-    resetConversationTransientState();
+  const handleSelectChat = useCallback(
+    async (profile: UserProfile) => {
+      if (!user) return;
+      setSidebarTab("chats");
+      setSelectedChat(profile);
+      setSelectedGroup(null);
+      setIsNewChatOpen(false);
+      setSearchText("");
+      setActiveChatId(null);
+      setMessages([]);
+      setOtherUserLastReadAt(0);
+      resetConversationTransientState();
 
-    try {
-      const chatId = await getOrCreatePrivateChat(user.uid, profile.uid);
-      await markChatAsRead(user.uid, chatId);
-      setActiveChatId(chatId);
-    } catch (error) {
-      console.error("Error opening chat:", error);
-      setDashboardError("Failed to open conversation. Please try again.");
-    }
-  };
+      try {
+        const chatId = await getOrCreatePrivateChat(user.uid, profile.uid);
+        await markChatAsRead(user.uid, chatId);
+        setActiveChatId(chatId);
+      } catch (error) {
+        console.error("Error opening chat:", error);
+        setDashboardError("Failed to open conversation. Please try again.");
+      }
+    },
+    [user, resetConversationTransientState]
+  );
 
-  const handleSelectGroup = (group: GroupChat) => {
-    setSelectedGroup(group);
-    setSelectedChat(null);
-    setActiveChatId(null);
-    setMessages([]);
-    setOtherUserLastReadAt(0);
-    setSearchText("");
-    resetConversationTransientState();
+  const handleSelectGroup = useCallback(
+    (group: GroupChat) => {
+      setSidebarTab("groups");
+      setSelectedGroup(group);
+      setSelectedChat(null);
+      setActiveChatId(null);
+      setMessages([]);
+      setOtherUserLastReadAt(0);
+      setSearchText("");
+      resetConversationTransientState();
 
-    if (user?.uid) {
-      markGroupAsRead(user.uid, group.id).catch((err) => {
-        console.error("Error marking group as read:", err);
-      });
-    }
-  };
+      if (user?.uid) {
+        markGroupAsRead(user.uid, group.id).catch((err) => {
+          console.error("Error marking group as read:", err);
+        });
+      }
+    },
+    [user?.uid, resetConversationTransientState]
+  );
+
+  const { permission, isMuted, toast, dismissToast, toggleNotifications } =
+    useNotifications({
+      currentUserId: user?.uid,
+      users,
+      activeChats,
+      userGroups,
+      selectedChat,
+      selectedGroup,
+      activeCall,
+      onSelectPrivateChat: handleSelectChat,
+      onSelectGroup: handleSelectGroup,
+    });
 
   const handleBackToChats = () => {
     setSelectedChat(null);
@@ -452,6 +475,9 @@ function Dashboard() {
           user?.email?.charAt(0)?.toUpperCase() ||
           "U"
         }
+        notificationPermission={permission}
+        notificationsMuted={isMuted}
+        onToggleNotifications={toggleNotifications}
         onSelectTab={(tab) => {
           setSidebarTab(tab);
           setIsNewChatOpen(false);
@@ -661,6 +687,8 @@ function Dashboard() {
         onAttachLocalVideo={playLocalVideo}
         onAttachRemoteVideo={playRemoteVideo}
       />
+
+      <NotificationToast notification={toast} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import {
+  Bell,
+  BellOff,
   CircleUserRound,
   LogOut,
   MessageCircle,
@@ -7,6 +9,7 @@ import {
 } from "lucide-react";
 import { WhatsAppLogo } from "../WhatsAppLogo";
 import ThemeToggle from "../themeToggle";
+import type { NotificationPermissionState } from "../../services/notificationService";
 
 export type SidebarTab = "chats" | "groups";
 
@@ -16,6 +19,9 @@ type NavigationRailProps = {
   totalGroupUnread: number;
   userLabel: string;
   userInitial: string;
+  notificationPermission: NotificationPermissionState;
+  notificationsMuted: boolean;
+  onToggleNotifications: () => void;
   onSelectTab: (tab: SidebarTab) => void;
   onLogout: () => void;
 };
@@ -26,6 +32,9 @@ export function NavigationRail({
   totalGroupUnread,
   userLabel,
   userInitial,
+  notificationPermission,
+  notificationsMuted,
+  onToggleNotifications,
   onSelectTab,
   onLogout,
 }: NavigationRailProps) {
@@ -104,6 +113,31 @@ export function NavigationRail({
         >
           {userInitial}
         </div>
+
+        <button
+          type="button"
+          onClick={onToggleNotifications}
+          title={
+            notificationPermission === "denied"
+              ? "Notifications blocked in browser settings"
+              : notificationsMuted
+                ? "Notifications off — click to turn on"
+                : notificationPermission === "default"
+                  ? "Click to enable browser notifications"
+                  : "Notifications on — click to turn off"
+          }
+          aria-label="Toggle notifications"
+          className={`relative grid h-[42px] w-[42px] shrink-0 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-[#dfe5e7] dark:hover:bg-[#374650] max-[640px]:h-9 max-[640px]:w-9 ${
+            notificationsMuted
+              ? "text-[#54656f] dark:text-[#aebac1]"
+              : "text-[#00a884]"
+          }`}
+        >
+          {notificationsMuted ? <BellOff size={20} /> : <Bell size={20} />}
+          {!notificationsMuted && notificationPermission === "default" && (
+            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#00a884]" />
+          )}
+        </button>
 
         <ThemeToggle />
 
