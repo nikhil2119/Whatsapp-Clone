@@ -16,6 +16,7 @@ import {
   setVoiceMicMuted,
   setVideoCameraOff,
 } from "../services/agoraService";
+import { triggerPushNotification } from "../services/fcmService";
 
 type UseCallManagerParams = {
   user: {
@@ -135,6 +136,14 @@ export function useCallManager({
           callType
         );
         setActiveCall(session);
+
+        const callLabel = callType === "video" ? "video call" : "voice call";
+        void triggerPushNotification({
+          receiverIds: [selectedChat.uid],
+          title: `Incoming ${callLabel}`,
+          body: `${callerName} is calling you`,
+          tag: `call_${session.id}`,
+        });
       } catch (error) {
         console.error("Error starting call:", error);
         onDashboardError(`Failed to start ${callType} call.`);

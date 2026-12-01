@@ -10,6 +10,7 @@ import {
   showBrowserNotification,
   type NotificationPermissionState,
 } from "../services/notificationService";
+import { registerFcmToken, removeFcmToken } from "../services/fcmService";
 import type { InAppNotification } from "../components/dashboard/NotificationToast";
 
 type SnapshotEntry = {
@@ -110,6 +111,17 @@ export function useNotifications({
   }, []);
 
   const isNotificationsOff = isMuted || permission === "denied";
+
+  // Sync FCM token in RTDB when notifications are allowed & unmuted
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    if (permission === "granted" && !isMuted) {
+      void registerFcmToken(currentUserId);
+    } else {
+      void removeFcmToken(currentUserId);
+    }
+  }, [currentUserId, permission, isMuted]);
 
   const toggleNotifications = useCallback(async () => {
     const currentBrowserPerm = getNotificationPermission();

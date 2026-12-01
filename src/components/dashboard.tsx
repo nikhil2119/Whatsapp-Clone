@@ -40,8 +40,10 @@ import {
 import {
   uploadChatMedia,
   detectMediaType,
+  getMediaPreviewLabel,
   type MediaAttachment,
 } from "../services/storageService";
+import { triggerPushNotification } from "../services/fcmService";
 
 import { CreateGroupModal, JoinGroupModal } from "./groupChat";
 import { WhatsAppLogo } from "./WhatsAppLogo";
@@ -356,6 +358,11 @@ function Dashboard() {
         media = await uploadChatMedia(targetId, selectedFile, setUploadProgress);
       }
 
+      const previewText =
+        trimmedMessage || (media ? getMediaPreviewLabel(media) : "New message");
+      const senderLabel =
+        user.displayName || user.email || user.phoneNumber || "New message";
+
       if (selectedGroup) {
         await sendGroupMessage(
           selectedGroup.id,
@@ -364,8 +371,28 @@ function Dashboard() {
           false,
           media
         );
+
+        const receiverIds = Object.keys(
+          currentGroup?.participants ?? selectedGroup.participants ?? {}
+        ).filter((uid) => uid !== user.uid);
+
+        void triggerPushNotification({
+          receiverIds,
+          title: selectedGroup.name,
+          body: `${senderLabel}: ${previewText}`,
+          tag: `group_${selectedGroup.id}`,
+        });
       } else if (activeChatId) {
         await sendMessage(activeChatId, user.uid, trimmedMessage, media);
+
+        if (selectedChat) {
+          void triggerPushNotification({
+            receiverIds: [selectedChat.uid],
+            title: senderLabel,
+            body: previewText,
+            tag: `private_${user.uid}`,
+          });
+        }
       }
 
       setMessage("");

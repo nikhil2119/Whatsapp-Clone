@@ -9,6 +9,7 @@ import {
 import { auth } from "../services/firebase";
 import { AuthContext } from "./AuthContext";
 import { trackPresence } from "../services/presenceService";
+import { removeFcmToken } from "../services/fcmService";
 
 export function AuthProvider({
   children,
@@ -52,6 +53,10 @@ export function AuthProvider({
 
   // Centralized logout
   const logout = async () => {
+    if (user?.uid) {
+      await removeFcmToken(user.uid);
+    }
+
     const presenceController = presenceControllerRef.current;
 
     if (presenceController) {
